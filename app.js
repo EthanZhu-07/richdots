@@ -36,7 +36,7 @@ function cover(x,front=true){
 function render(){
  document.body.className=view
  let count=items.filter(x=>x.star).length, list=items.filter(x=>!fav||x.star)
- const empty='<div class=empty><img src="logo.svg" alt=""><h2>收藏第一颗点</h2><p>把喜欢的文章、视频或播客分享链接粘贴进来。<br>想再看时，点卡片就能回到原平台。</p>'+btn('add','＋ 粘贴链接','','primary')+'<p>收藏只保存在当前浏览器，可在右上角备份。</p></div>'
+ const empty='<div class=empty><img src="brand.svg" alt=""><h2>收藏第一颗点</h2><p>把喜欢的文章、视频或播客分享链接粘贴进来。<br>想再看时，点卡片就能回到原平台。</p>'+btn('add','＋ 粘贴链接','','primary')+'<p>收藏只保存在当前浏览器，可在右上角备份。</p></div>'
  if(view==='map')return atlas()
  if(!items.length){m.innerHTML=empty;return}
  pos=(pos%list.length+list.length)%list.length||0
