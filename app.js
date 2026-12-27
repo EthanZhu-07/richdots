@@ -11,7 +11,34 @@ function parse(s){
  if(!match)throw Error('没有找到链接，请粘贴完整分享内容')
  const url=urlOf(match[0].replace(/[),.！!？；）】]+$/,'')),a=s.slice(0,match.index).replace(/^.*?复制打开抖音[，,]?/,'').replace(/\s*(点击链接|复制本条|复制后|打开小红书|分享自).*$/s,'').trim()
  let title=a.match(/【(.+?)】/)?.[1]||a.split('\n')[0].replace(/^\d+\s+/,'').trim()
- return {url,title:title.slice(0,140)||source(url)+' · '+(new URL(url).pathname.split('/').filter(Boolean).pop()?.slice(0,26)||'首页') }
+ return {url,title:title.slice(0,140)||source(url)+' · 待补全' }
+}
+const attempted=new Set()
+let busy=false
+function placeholder(x){return x.title.startsWith(source(x.url)+' · ')}
+async function enrich(){
+ if(busy)return
+ busy=true
+ try{
+ for(;;){
+ const x=items.find(y=>!attempted.has(y.url)&&(!y.img||placeholder(y))&&Object.values(services).includes(source(y.url))&&source(y.url)!=='YouTube')
+ if(!x)break
+ attempted.add(x.url)
+ try{
+ let u=new URL(x.url);u.hash=''
+ if(u.hostname.endsWith('xiaoyuzhoufm.com'))u.search=''
+ let r=await fetch('https://richdots-private.richdots-studio-07.workers.dev/preview',{method:'POST',body:u.href,signal:AbortSignal.timeout(14000),referrerPolicy:'no-referrer'})
+ let a=await r.json(),updated={...x}
+ if(a.title&&placeholder(x))updated.title=a.title
+ if(!x.img&&a.img)try{updated.img=await photo(await (await fetch(a.img)).blob())}catch{}
+ if(updated.title===x.title&&updated.img===x.img)continue
+ if(!items.includes(x)||d.open&&$('#note'))continue
+ await transact((rows,store)=>{let prev=rows.find(y=>y.id===x.id);if(prev&&prev.title===x.title&&prev.img===x.img)store.put({...prev,title:updated.title,img:updated.img})})
+ Object.assign(x,updated)
+ if(!d.open)render()
+ }catch{}
+ }
+ }finally{busy=false}
 }
 function tags(x){return [...new Set([...x.tags,...Object.keys(topics).filter(k=>topics[k].split(' ').some(w=>(x.title+x.note).toLowerCase().includes(w.toLowerCase())))])]}
 let db,items=[],view='grid',last='grid',fav=false,pos=0,focus=0,topic='',timer
@@ -20,7 +47,7 @@ function transact(cb){
  q.onsuccess=()=>{try{cb(q.result,store)}catch(e){tr.abort();no(e)}}
  tr.oncomplete=()=>ok();tr.onabort=()=>no(Error('保存失败，请检查浏览器存储空间'))})
 }
-async function load(){items=await new Promise((ok,no)=>{let q=db.transaction('dots').objectStore('dots').getAll();q.onsuccess=()=>ok(q.result.reverse());q.onerror=no});render()}
+async function load(){items=await new Promise((ok,no)=>{let q=db.transaction('dots').objectStore('dots').getAll();q.onsuccess=()=>ok(q.result.reverse());q.onerror=no});render();enrich()}
 let openDB=indexedDB.open('RichDots-v1',1)
 openDB.onupgradeneeded=()=>openDB.result.createObjectStore('dots',{keyPath:'id',autoIncrement:true}).createIndex('url','url',{unique:true})
 openDB.onsuccess=()=>{db=openDB.result;load()}
@@ -36,17 +63,17 @@ function cover(x,front=true){
 function render(){
  document.body.className=view
  let count=items.filter(x=>x.star).length, list=items.filter(x=>!fav||x.star)
- const empty='<div class=empty><img src="brand.svg" alt=""><h2>收藏第一颗点</h2><p>把喜欢的文章、视频或播客分享链接粘贴进来。<br>想再看时，点卡片就能回到原平台。</p>'+btn('add','＋ 粘贴链接','','primary')+'<p>收藏只保存在当前浏览器，可在右上角备份。</p></div>'
+ const empty='<div class=empty><img src="brand.svg" alt=""><h2>收藏第一颗点</h2><p>把喜欢的文章、视频或播客分享链接粘贴进来。<br>想再看时，点卡片就能回到原平台。</p>'+btn('add','＋ 粘贴链接','','primary')+'<p>收藏保存在本机，支持的平台会联网读取公开标题和封面。</p></div>'
  if(view==='map')return atlas()
  if(!items.length){m.innerHTML=empty;return}
  pos=(pos%list.length+list.length)%list.length||0
  let bar='<div class=bar>'+btn('all','全部 '+items.length,'',fav?'':'selected')+btn('star','★ 珍藏 '+count,'',fav?'selected':'')+btn(view==='deck'?'grid':'deck',view==='deck'?'网格视图 ⊞':'叠卡视图 ⇄')+'</div>'
  if(!list.length){m.innerHTML=bar+'<div class=empty>点卡片下方的 •••，把特别喜欢的内容设为珍藏。</div>';return}
  if(view==='grid'){
- m.innerHTML=bar+'<section>'+list.map(x=>'<article class="'+(x.star?'special':'')+'">'+link(x,cover(x).replace(/<\/div>$/,'<small>'+num(x)+'</small></div>')+'<h3>'+esc(x.title)+'</h3>')+'<div class=row><span>'+esc(source(x.url))+'</span>'+btn('edit','•••',x.id)+'</div></article>').join('')+'</section>'
+ m.innerHTML=bar+'<section>'+list.map(x=>'<article class="'+(x.star?'special':'')+'">'+link(x,cover(x).replace(/<\/div>$/,'<small>'+num(x)+'</small></div>')+'<h3>'+esc(placeholder(x)?source(x.url)+' · 待补全':x.title)+'</h3>')+'<div class=row><span>'+esc(source(x.url))+'</span>'+btn('edit','•••',x.id)+'</div></article>').join('')+'</section>'
  }else{
  let x=list[pos]
- m.innerHTML=bar+'<h1>My Dots</h1><div class=stack>'+[1,2].filter(i=>i<list.length).map(i=>'<div class="card back '+(i===2?'right':'')+'">'+cover(list[(pos+i)%list.length],false)+'</div>').join('')+'<div class="card front '+(x.star?'special':'')+'">'+link(x,cover(x)+'<h3>'+esc(x.title)+'</h3>')+'<div class=row><span>'+esc(source(x.url))+'</span><small>'+num(x)+'</small>'+btn('edit','•••',x.id)+'</div></div></div><div class=pager>'+btn('prev','←')+'<small>'+(pos+1)+' / '+list.length+'</small>'+btn('next','→')+'</div>'
+ m.innerHTML=bar+'<h1>My Dots</h1><div class=stack>'+[1,2].filter(i=>i<list.length).map(i=>'<div class="card back '+(i===2?'right':'')+'">'+cover(list[(pos+i)%list.length],false)+'</div>').join('')+'<div class="card front '+(x.star?'special':'')+'">'+link(x,cover(x)+'<h3>'+esc(placeholder(x)?source(x.url)+' · 待补全':x.title)+'</h3>')+'<div class=row><span>'+esc(source(x.url))+'</span><small>'+num(x)+'</small>'+btn('edit','•••',x.id)+'</div></div></div><div class=pager>'+btn('prev','←')+'<small>'+(pos+1)+' / '+list.length+'</small>'+btn('next','→')+'</div>'
  }}
 function atlas(){
  let all=[...new Set(items.flatMap(tags))]
@@ -78,7 +105,7 @@ async function add(s){
  pos=focus=0;fav=false;view=last='grid';scrollTo(0,0);await finish('已入藏 · '+x.title.slice(0,20))
 }
 function edit(x){
- modal(num(x),'<p>'+esc(source(x.url))+' · '+new Date(x.date).toLocaleDateString()+'</p>'+btn('toggle',x.star?'★ 取消珍藏':'☆ 设为珍藏',x.id,'action')+'<label>标题<input id=title maxlength=300></label><label>我的感想<textarea id=note maxlength=8000 rows=3></textarea></label><label>主题（空格分隔）<input id=tags></label><label>封面（可选）<input type=file id=photo accept="image/*"></label>'+btn('save','保存修改',x.id,'primary')+'<div class=row>'+link(x,'打开原文 ↗')+btn('remove','删除',x.id,'red')+'</div>')
+ modal(num(x),btn('retry','重新获取原始标题与封面',x.id,'action')+'<p>'+esc(source(x.url))+' · '+new Date(x.date).toLocaleDateString()+'</p>'+btn('toggle',x.star?'★ 取消珍藏':'☆ 设为珍藏',x.id,'action')+'<label>标题<input id=title maxlength=300></label><label>我的感想<textarea id=note maxlength=8000 rows=3></textarea></label><label>主题（空格分隔）<input id=tags></label><label>封面（可选）<input type=file id=photo accept="image/*"></label>'+btn('save','保存修改',x.id,'primary')+'<div class=row>'+link(x,'打开原文 ↗')+btn('remove','删除',x.id,'red')+'</div>')
  $('#title').value=x.title;$('#note').value=x.note;$('#tags').value=x.tags.join(' ')
 }
 async function photo(file){
@@ -90,13 +117,14 @@ async function action(a,id){
  let x=items.find(y=>y.id===+id)
  if(a==='close')return d.close()
  if(a==='add'){
- modal('粘贴收藏','<textarea id=paste rows=4 placeholder="在这里粘贴链接或整段分享文案"></textarea>'+btn('submit','收藏','','primary')+'<p>粘贴即保存。点卡片下方的 ••• 可改标题、换封面或设为珍藏。</p>')
- $('#paste').focus();$('#paste').onpaste=e=>{let s=e.clipboardData.getData('text/plain');if(s){e.preventDefault();$('#paste').value=s;run('submit')}};return}
+ modal('粘贴收藏','<textarea id=paste rows=4 placeholder="在这里粘贴链接或整段分享文案"></textarea>'+btn('submit','收藏','','primary')+'<p>粘贴即保存，支持的平台会通过私人服务读取公开标题和封面。点卡片下方的 ••• 可改标题、换封面或设为珍藏。</p>')
+ $('#paste').onpaste=e=>{let s=e.clipboardData.getData('text/plain');if(s){e.preventDefault();$('#paste').value=s;run('submit')}};return}
  if(a==='submit')return add($('#paste').value)
  if(a==='search'){
  modal('搜索收藏','<input type=search placeholder="标题、来源、主题或感想"><div class=links></div>')
- let q=$('dialog input');q.oninput=()=>$('.links').innerHTML=items.filter(y=>[y.title,y.note,y.url,source(y.url),...tags(y)].join(' ').toLowerCase().includes(q.value.trim().toLowerCase())).map(y=>link(y,esc(y.title)+' ↗<small>'+esc(source(y.url))+'</small>')).join('')||'暂无匹配';q.oninput();q.focus();return}
+ let q=$('dialog input');q.oninput=()=>$('.links').innerHTML=items.filter(y=>[y.title,y.note,y.url,source(y.url),...tags(y)].join(' ').toLowerCase().includes(q.value.trim().toLowerCase())).map(y=>link(y,esc(y.title)+' ↗<small>'+esc(source(y.url))+'</small>')).join('')||'暂无匹配';q.oninput();return}
  if(a==='edit')return edit(x)
+ if(a==='retry'){attempted.delete(x.url);d.close();await enrich();render();toast(placeholder(x)||!x.img?'平台未提供完整信息，可手动补充':'已读取卡片');return}
  if(a==='toggle'||a==='save'){
  let updated={...x}
  if(a==='toggle')updated.star=!x.star
