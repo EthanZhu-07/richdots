@@ -38,3 +38,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 dialog input,dialog textarea,body select,body .map select,.map select{font-size:16px!important;line-height:1.45}
 dialog{max-width:92vw;max-height:85dvh;overscroll-behavior:contain}
 html:has(dialog[open]){overflow:hidden}
+
+body.locked{display:grid;place-items:center;background:linear-gradient(#eeeaff,#cbc1ff);color:#251c44}
+.locked header,.locked nav,.locked main{display:none}
+#unlock{width:min(320px,83vw);text-align:center}#unlock h1{font-size:48px;margin:10px 0 36px}#unlock input{margin:15px 0;font-size:16px;padding:15px}#unlock button{width:100%}
+.queue{padding:13px 14px;border:1px solid #7256bf40;background:#ffffff80;border-radius:16px;margin:12px 0}.queue summary{cursor:pointer;font-weight:600}.pending{border-top:1px solid #483a6a25;margin-top:12px;padding-top:10px}.pending small{display:block;margin:6px 0}.pending button{color:#5934bc;padding-right:16px}
